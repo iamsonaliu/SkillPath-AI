@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkillPath AI — Doubt Solver RAG Agent</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">SP</div>
+          <div class="brand-text">
+            <span class="brand-title">SkillPath AI</span>
+            <span class="brand-sub">Doubt Solver RAG</span>
+          </div>
+        </div>
+        <button
+          id="collapseSidebarBtn"
+          class="icon-btn"
+          type="button"
+          title="Collapse sidebar"
+          aria-label="Collapse sidebar"
+        >
+          <span aria-hidden="true">&#9776;</span>
+        </button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="newChatBtn" class="primary-btn full-width" type="button">
+          <span aria-hidden="true">+</span>
+          <span class="btn-label">New Chat</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Views">
+        <button class="nav-item active" data-view="chat" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128172;</span>
+          <span class="nav-label">Doubt Solver</span>
+        </button>
+        <button class="nav-item" data-view="knowledge" type="button">
+          <span class="nav-icon" aria-hidden="true">&#128218;</span>
+          <span class="nav-label">Knowledge Base</span>
+          <span class="nav-badge" id="docCountBadge">0</span>
+        </button>
+        <button class="nav-item" data-view="settings" type="button">
+          <span class="nav-icon" aria-hidden="true">&#9881;</span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+
+      <div class="history-section">
+        <div class="section-heading">Conversation History</div>
+        <ul id="conversationList" class="conversation-list"></ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-pill" id="sidebarStatusPill">
+          <span class="status-dot" id="sidebarStatusDot"></span>
+          <span class="status-text" id="sidebarStatusText">Connecting...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button
+            id="mobileMenuBtn"
+            class="icon-btn mobile-only"
+            type="button"
+            title="Toggle navigation"
+            aria-label="Toggle navigation"
+          >
+            &#9776;
+          </button>
+          <h1 class="view-title" id="viewTitle">Doubt Solver</h1>
+          <span class="mode-badge hidden" id="mockModeBadge">Mock Mode</span>
+        </div>
+
+        <div class="topbar-right">
+          <label class="topic-picker-label" for="topicFilterInput">Topic</label>
+          <input
+            id="topicFilterInput"
+            class="topic-input"
+            type="text"
+            value="general"
+            placeholder="e.g. dsa, python"
+            title="Optional topic filter (use 'general' or 'all' to search all uploaded docs)"
+          />
+        </div>
+      </header>
+
+      <!-- Global error banner -->
+      <div id="globalBanner" class="banner hidden" role="alert">
+        <span id="globalBannerText"></span>
+        <button id="dismissBannerBtn" class="icon-btn small" type="button" aria-label="Dismiss">&times;</button>
+      </div>
+
+      <!-- View 1: Chat Interface -->
+      <section id="chatView" class="view active" aria-label="Doubt Solver Chat">
+        <div class="chat-scroll" id="chatScroll">
+          <!-- Welcome screen -->
+          <div id="welcomeScreen" class="welcome-screen">
+            <div class="welcome-badge">Module 2 &middot; Grounded RAG Assistant</div>
+            <h2>What are you stuck on today?</h2>
+            <p class="welcome-subtitle">
+              Upload your lecture notes, PDFs, or Markdown guides in the Knowledge Base, then ask conceptual or algorithmic doubts with verifiable page &amp; chunk citations.
+            </p>
+            <div class="suggested-prompts" id="suggestedPrompts">
+              <button class="prompt-card" type="button" data-prompt="Explain time and space complexity trade-offs in hash tables and how collisions are resolved.">
+                <span class="prompt-title">Hash Table Collisions</span>
+                <span class="prompt-desc">Chaining vs open addressing &amp; complexity</span>
+              </button>
+              <button class="prompt-card" type="button" data-prompt="Walk me through Binary Search step-by-step and explain why mid = left + (right - left) // 2 avoids overflow.">
+                <span class="prompt-title">Binary Search Invariants</span>
+                <span class="prompt-desc">Step-by-step derivation &amp; edge cases</span>
+              </button>
+              <button class="prompt-card" type="button" data-prompt="How do Python generators and yield differ from returning a list? Give a short example.">
+                <span class="prompt-title">Python Generators</span>
+                <span class="prompt-desc">Lazy evaluation &amp; memory efficiency</span>
+              </button>
+              <button class="prompt-card" type="button" data-prompt="Summarize the key concepts from my uploaded study materials.">
+                <span class="prompt-title">Summarize Uploaded Notes</span>
+                <span class="prompt-desc">Retrieve top chunks from your corpus</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Messages container -->
+          <div id="messagesContainer" class="messages-container hidden"></div>
+        </div>
+
+        <!-- Composer -->
+        <div class="composer-wrap">
+          <form id="chatForm" class="composer-box">
+            <textarea
+              id="questionInput"
+              rows="1"
+              maxlength="4000"
+              placeholder="Ask your technical doubt... (Enter to send, Shift+Enter for newline)"
+              aria-label="Ask your doubt"
+            ></textarea>
+            <div class="composer-footer">
+              <span class="char-count" id="charCount">0 / 4000</span>
+              <button id="sendBtn" class="primary-btn" type="submit">
+                <span id="sendBtnText">Send</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- View 2: Knowledge Base -->
+      <section id="knowledgeView" class="view" aria-label="Knowledge Base">
+        <div class="panel-grid">
+          <div class="card upload-card">
+            <h2>Upload Learning Materials</h2>
+            <p class="card-subtitle">Supported formats: PDF (page-aware), TXT, and Markdown (.md). Max <span id="maxUploadLabel">10</span> MB.</p>
+
+            <div class="upload-meta-row">
+              <div class="field">
+                <label for="uploadTopicInput">Topic ID</label>
+                <input id="uploadTopicInput" type="text" value="general" placeholder="e.g. dsa, dbms, python" />
+              </div>
+              <div class="field">
+                <label for="uploadTitleInput">Document Title (optional)</label>
+                <input id="uploadTitleInput" type="text" placeholder="Defaults to filename" />
+              </div>
+            </div>
+
+            <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Drop PDF, TXT, or Markdown file here or click to select">
+              <div class="drop-icon" aria-hidden="true">&#128196;</div>
+              <div class="drop-title">Drag &amp; drop a study file here</div>
+              <div class="drop-sub">or click to browse from your computer</div>
+              <input id="fileInput" type="file" accept=".pdf,.txt,.md,.markdown" hidden />
+            </div>
+
+            <div id="uploadProgress" class="upload-status hidden">
+              <span class="spinner"></span>
+              <span id="uploadStatusText">Processing &amp; generating local embeddings...</span>
+            </div>
+          </div>
+
+          <div class="card docs-card">
+            <div class="card-header-row">
+              <div>
+                <h2>Indexed Documents</h2>
+                <p class="card-subtitle">Chunks are persisted in ChromaDB and metadata in MongoDB.</p>
+              </div>
+              <button id="refreshDocsBtn" class="secondary-btn" type="button">Refresh</button>
+            </div>
+
+            <div id="documentsEmpty" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">&#128214;</div>
+              <p>No documents uploaded yet. Add a PDF, TXT, or Markdown file to ground your doubt solver.</p>
+            </div>
+
+            <div id="documentsList" class="documents-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 3: Settings -->
+      <section id="settingsView" class="view" aria-label="Settings and Diagnostics">
+        <div class="card settings-card">
+          <div class="card-header-row">
+            <div>
+              <h2>RAG Pipeline &amp; Environment Status</h2>
+              <p class="card-subtitle">Live non-secret configuration reported by the FastAPI backend. API keys remain strictly server-side.</p>
+            </div>
+            <button id="refreshSettingsBtn" class="secondary-btn" type="button">Refresh Status</button>
+          </div>
+
+          <div class="settings-grid" id="settingsGrid"></div>
+
+          <div class="api-url-box">
+            <label for="apiBaseInput">Backend API Base URL</label>
+            <div class="api-url-row">
+              <input id="apiBaseInput" type="url" value="http://127.0.0.1:8000" />
+              <button id="saveApiBaseBtn" class="secondary-btn" type="button">Apply</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
