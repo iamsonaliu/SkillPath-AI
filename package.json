@@ -1,11 +1,16 @@
 {
-  "name": "skillpath-ai-monorepo",
+  "name": "learnpathgen",
   "version": "1.0.0",
-  "description": "SkillPath AI: An Adaptive Skill Learning and Interview Readiness Platform",
-  "scripts": {
-    "server": "npm --prefix server run dev",
-    "client": "npm --prefix client run dev"
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
   },
-  "author": "Sonali Upadhyay, Krishna Choudhary, Kunal Singh Khati, Aditya Kapruwan",
-  "license": "ISC"
+  "scripts": {
+    "dev": "concurrently \"npm start --prefix server\" \"npm start --prefix client\"",
+    "start": "cd server && npm start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
 }

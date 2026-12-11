@@ -1,109 +1,168 @@
-# SkillPath AI: An Adaptive Skill Learning and Interview Readiness Platform
+# SkillPath AI — Module 1: Personalized Roadmap Generation
 
-> **Major Project — B.Tech Computer Science & Engineering (2026)**  
-> **Team Members:** Sonali Upadhyay, Krishna Choudhary, Kunal Singh Khati, Aditya Kapruwan
+Module 1 of **SkillPath AI**, an adaptive skill-learning and interview-readiness platform. It turns a goal, a level
+and the time a learner has into a **schema-validated roadmap stored in MongoDB**, and later **refines** that roadmap
+from evidence written by the other modules (doubts, weak topics, competency estimates).
 
----
+> **Attribution.** Based on [PathFlow](https://github.com/Umeshinduranga/PathFlow) by umesh induranga (MIT).
+> The authentication, Express setup and UI shell come from PathFlow; the roadmap engine, data model and
+> refinement loop are new. The original `LICENSE` is kept unchanged.
 
-## 📌 Executive Summary
-**SkillPath AI** solves the core challenge of **fragmented preparation** for computer science students and placement aspirants. Rather than using isolated roadmaps, generic doubt bots, disconnected revision sheets, and static interview question sets, SkillPath AI unites preparation within a **closed-loop feedback system** driven by a centralized **Learner State** digital twin.
+## What it does
 
-```
-Learner Profile ──► Personalized Roadmap ──► Learning + Doubt Solving (RAG)
-                                                         │
-Roadmap Refinement ◄── Performance Analysis ◄── Adaptive Interview
-```
+- **Topic catalogue** — ~35 DSA topics with prerequisites (a DAG). It is the shared vocabulary for all four modules,
+  and it stops the LLM inventing topics.
+- **Three generation modes** — `static` (no LLM, deterministic), `llm` (Gemini/OpenAI, validated), `refined`
+  (evidence-driven next version). Every version is kept.
+- **Honest fallback** — if no LLM key is set, the provider fails, or the output is invalid twice, the roadmap is built
+  by the static planner and is labelled `usedFallback: true`. The app never pretends the AI produced it.
+- **Validation** — 11 rules (known topics only, prerequisites respected, DAG, node count, hours, time budget...).
+  Failures are fed back to the LLM once as exact error strings.
+- **Closed-loop refinement** — rule-based: insert missing prerequisites of weak topics, add a short revisit after a
+  weak finished topic, skip strong topics, pull doubt-heavy topics earlier. Finished nodes are never touched.
+- **UI** — create a roadmap, dependency graph, mark progress, refine, compare versions, export JSON / PNG.
 
----
+## Architecture
 
-## 🚀 Core Modules
-1. **Module 1: Personalized Roadmap Generation**
-   - Synthesizes prerequisite-aware curriculum graphs with difficulty ratings (1–5) and estimated time commitments.
-   - Enforces strict Zod schema validation over LLM outputs with resilient fallback.
-2. **Module 2: RAG-Based Doubt Solving**
-   - Semantic retrieval using dense vector embeddings (`all-MiniLM-L6-v2`) and chunked technical references.
-   - Grounded explanations with source transparency to prevent hallucinations.
-3. **Module 3: Personalized Revision Engine**
-   - Mines learner doubt frequency and assessment errors to synthesize weakness-conditioned practice problems.
-4. **Module 4: Adaptive AI Interview Engine**
-   - Multi-turn conversational technical mock interviews evaluating Correctness, Understanding, Depth, Communication, and Confidence.
-   - Dynamically scales difficulty ($D \pm 1$) based on rubric scores.
-
----
-
-## 🛠️ Technology Stack
-* **Frontend:** React 19, Tailwind CSS, React Router v7, Lucide Icons, Axios, Vite
-* **Backend:** Node.js, Express.js (Modular Monolith architecture)
-* **Database:** MongoDB with Mongoose ODM
-* **AI & LLM:** Google Gemini 1.5 Flash / Groq LLaMA 3.3 / Offline Resilient Mock Engine
-* **Validation:** Zod schemas
-
----
-
-## 📂 Project Structure
-```
-MAJOR_PROJECT/
-├── client/                 # React 19 + Vite Frontend
-│   ├── src/
-│   │   ├── components/     # Reusable components (Navbar, RoadmapCard)
-│   │   ├── pages/          # Dashboard, SkillSetup, RoadmapView, DoubtSolver, etc.
-│   │   ├── services/       # Axios API client
-│   │   ├── App.jsx         # Routing configuration
-│   │   └── main.jsx        # Entry point
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js
-├── server/                 # Express.js Backend
-│   ├── src/
-│   │   ├── config/         # Database and environment configurations
-│   │   ├── controllers/    # Thin HTTP route handlers
-│   │   ├── middleware/     # Zod validation & global error handlers
-│   │   ├── models/         # Mongoose models (User, Roadmap, LearnerState, Doubt, Interview)
-│   │   ├── routes/         # REST API routes (/api/roadmaps, /api/health)
-│   │   ├── services/       # RoadmapService, LLMProvider, RAGService stubs
-│   │   ├── app.js          # Express app setup
-│   │   └── server.js       # Server listener
-│   ├── test/               # Node test suite for schema & service validation
-│   ├── .env.example        # Environment variable template
-│   └── package.json
-├── .gitignore
-├── package.json            # Monorepo convenience scripts
-└── README.md
+```mermaid
+flowchart LR
+  subgraph Client [React client]
+    UI[RoadmapsPage / Graph / Versions]
+  end
+  subgraph Server [Express API]
+    R[routes/roadmaps.js] --> S[roadmapService]
+    S --> P[roadmapPlanner<br/>static baseline]
+    S --> L[llmClient<br/>Gemini / OpenAI]
+    S --> V[roadmapValidator]
+    S --> F[roadmapRefiner<br/>rule based]
+    S --> Repo[(roadmapRepository)]
+    F --> LS[learnerStateService]
+    P --> C[topicCatalogService]
+    V --> C
+  end
+  UI -->|JWT| R
+  Repo --> DB[(MongoDB: roadmaps)]
+  LS --> DB2[(MongoDB: learnerstates)]
+  M[Modules 2-4<br/>doubts, revision, interview] -->|write| DB2
 ```
 
----
+Generation flow in `llm` mode: build the static baseline → prompt the LLM with the catalogue → convert and validate →
+one corrective retry → otherwise fall back to the baseline. The server owns node ids, titles, order, weeks and
+status; the model only chooses topics, descriptions, difficulty, hours and prerequisites.
 
-## ⚡ Quick Start Guide
+## Run it locally
 
-### 1. Prerequisites
-- **Node.js**: v18+ (tested on v22)
-- **MongoDB**: Local MongoDB instance (`mongodb://127.0.0.1:27017/skillpath_ai`) or MongoDB Atlas URI
+Requirements: **Node 22+** and a MongoDB (local or Atlas).
 
-### 2. Backend Setup
+```bash
+# 1. server
+cd server
+cp .env.example .env        # fill in MONGO_URI and JWT_SECRET (min 16 chars)
+npm install or npm install -g npm@11.21.3
+npm start                   # http://localhost:5000
+
+# 2. client (new terminal)
+cd client
+npm install
+npm start                   # http://localhost:3000 (proxies /api to :5000)
+```
+
+The server refuses to start without `MONGO_URI` and `JWT_SECRET`. LLM keys are optional.
+
+### Environment variables (`server/.env`)
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `MONGO_URI` | yes | | MongoDB connection string |
+| `JWT_SECRET` | yes | | At least 16 characters; no fallback |
+| `PORT` | no | `5000` | API port |
+| `NODE_ENV` | no | `development` | `production` hides internal error text |
+| `CLIENT_URL` | no | `http://localhost:3000` | CORS origin |
+| `LLM_PROVIDER_ORDER` | no | `gemini,openai` | Providers tried in order |
+| `LLM_TIMEOUT_MS` | no | `30000` | Per-request timeout |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | model `gemini-2.5-flash` | Check current model names in the provider console |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | no | model `gpt-4o-mini` | Check current model names in the provider console |
+
+Client: optional `REACT_APP_API_URL` (empty uses the dev proxy).
+
+## Tests
+
+```bash
+cd server && npm test        # node --test, no database or network needed (219 tests)
+cd client && npm test        # Jest + Testing Library
+npm run smoke                # in server/: end-to-end check against a REAL MongoDB (needs .env)
+```
+
+Server tests use an in-memory repository that validates documents with the real Mongoose schema and a scripted
+mock LLM. Run `npm run smoke` once against a real database; the Mongo repository code is otherwise covered by
+query-shape tests only.
+
+## Seeding learner state (to try refinement)
+
+Other modules will write the learner state; until then seed it:
+
 ```bash
 cd server
-npm install
-cp .env.example .env    # Configure your PORT and MONGODB_URI
-npm run dev             # Starts server on http://localhost:5000
+npm run seed:learner -- <userId|email> --profile mixed          # mixed | struggling | strong
+npm run seed:learner -- <userId> --weak dsa-arrays --doubts dsa-greedy=4 --dry-run   # preview JSON only
 ```
 
-### 3. Frontend Setup
-```bash
-cd ../client
-npm install
-npm run dev             # Starts client on http://localhost:5173
+Then open a roadmap and press **Refine from my progress**. The contract the other modules must follow is in
+[`docs/learnerStateContract.md`](docs/learnerStateContract.md).
+
+## API
+
+All responses use `{ success, data?, error? }`. Everything under `/api` except `/api/auth/register` and
+`/api/auth/login` needs `Authorization: Bearer <token>`. `:id` is the `_id` of any version document.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | DB and LLM configuration status (never calls an LLM) |
+| POST | `/api/auth/register` · `/api/auth/login` | Create account / sign in |
+| GET | `/api/auth/me` | Current user |
+| GET | `/api/topics?domain=dsa` | Topic catalogue and goal presets |
+| POST | `/api/roadmaps` | Generate (`mode`: `static` or `llm`). `llm` is rate limited (10 / 15 min / user) |
+| GET | `/api/roadmaps` | Active version of each roadmap, with progress |
+| GET | `/api/roadmaps/:id` | One version in full |
+| PATCH | `/api/roadmaps/:id/nodes/:nodeId` | Set node status (active version only) |
+| POST | `/api/roadmaps/:id/refine` | Refine from learner state → `{ changed, roadmap, diff }`. Optional `useLlmForWording` |
+| GET | `/api/roadmaps/:id/versions` | Metadata of every version |
+| GET | `/api/roadmaps/:id/versions/:version` | A specific version |
+| GET | `/api/roadmaps/:id/export?version=` | JSON export for evaluation scripts |
+| DELETE | `/api/roadmaps/:id` | Delete all versions of this roadmap |
+| GET/PATCH | `/api/user/profile` | Profile and roadmap statistics |
+| POST | `/api/user/change-password` · DELETE `/api/user/account` | Account management |
+
+Status codes: 400 invalid input · 401 not signed in · 404 not found or not yours · 409 stale version or lost race ·
+422 could not produce a valid roadmap / refinement discarded · 429 AI rate limit · 503 database unavailable.
+
+## Evaluation
+
+`static`, `llm` and `refined` map onto the four evaluation configurations (A-D); see
+[`docs/evaluationNotes.md`](docs/evaluationNotes.md).
+
+## Layout
+
+```
+server/
+  config/        env + roadmap limits         data/      topic catalogue, goal presets
+  models/        User, roadmap, learnerState  prompts/   versioned prompt templates
+  services/      planner, validator, llm client, service, refiner, repositories
+  routes/        auth, profile, topics, roadmaps
+  scripts/       seedLearnerState, smokeRoadmaps
+  tests/         node --test suites
+client/src/components/roadmap/   roadmap screens (form, graph, detail, versions)
+docs/                            learner state contract, evaluation notes
 ```
 
-### 4. Running Automated Tests
-```bash
-cd server
-npm test
-```
+## Known limitations
 
----
+- Only the DSA catalogue ships. The code is domain-agnostic, but another domain needs its own catalogue and presets.
+- The static baseline ignores `targetWeeks`; only the `llm` mode is validated against the time budget.
+- A beginner on `interview-advanced` produces more than 25 topics and is rejected with a hint (raise the level or mark
+  known topics).
+- Refinement thresholds are first guesses, kept in one config object (`REFINER_CONFIG`) so you can tune them.
 
-## 👥 Contributors
-* **Sonali Upadhyay**
-* **Krishna Choudhary**
-* **Kunal Singh Khati**
-* **Aditya Kapruwan**
+## License
+
+MIT. See [LICENSE](LICENSE). Original work © umesh induranga (PathFlow).
